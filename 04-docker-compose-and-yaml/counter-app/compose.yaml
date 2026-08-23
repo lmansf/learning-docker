@@ -1,0 +1,23 @@
+# A two-service app: a Python web page + a Redis datastore.
+# Start everything:   docker compose up -d
+# Stop everything:    docker compose down
+name: counter-app
+
+services:
+  web:
+    build: ./web              # build the image from the Dockerfile in ./web
+    ports:
+      - "5000:5000"           # host:container — visit http://localhost:5000
+    environment:
+      REDIS_HOST: redis       # tell the app where Redis lives (= service name below)
+    depends_on:
+      - redis                 # start redis before web
+
+  redis:
+    image: redis:7.4          # ready-made image from Docker Hub, nothing to build
+    command: redis-server --appendonly yes   # override startup command: persist every write
+    volumes:
+      - redis-data:/data      # Redis stores its data in /data — keep it in a volume
+
+volumes:
+  redis-data:                 # declare the named volume used above

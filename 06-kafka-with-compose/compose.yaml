@@ -1,0 +1,50 @@
+# A single-node Kafka broker + a web UI to manage it.
+#   Start:  docker compose up -d      UI:  http://localhost:8080
+#   Stop:   docker compose down       (add -v to also delete all messages)
+name: kafka-lab
+
+services:
+  kafka:
+    image: apache/kafka:4.0.0
+    ports:
+      - "9092:9092"                   # for programs running on YOUR machine (host)
+    environment:
+      # --- identity: one node doing both jobs (KRaft mode, no ZooKeeper) ---
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+
+      # --- listeners: WHERE the broker accepts connections ---
+      # three doors: one for containers, one for your host, one for cluster-internal chatter
+      KAFKA_LISTENERS: PLAINTEXT://:19092,PLAINTEXT_HOST://:9092,CONTROLLER://:9093
+      # --- advertised listeners: the addresses the broker TELLS clients to use ---
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:19092,PLAINTEXT_HOST://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+
+      # --- single-node lab settings (a real cluster would use 3+) ---
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0   # form consumer groups instantly (nice for demos)
+
+      # --- where messages are stored (mounted as a volume below) ---
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    volumes:
+      - kafka-data:/var/lib/kafka/data   # messages survive `docker compose down`
+
+  kafka-ui:
+    image: kafbat/kafka-ui:latest
+    ports:
+      - "8080:8080"                   # browse http://localhost:8080
+    environment:
+      KAFKA_CLUSTERS_0_NAME: local
+      # container-to-container: use the INTERNAL listener, never localhost
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:19092
+      DYNAMIC_CONFIG_ENABLED: "true"
+    depends_on:
+      - kafka
+
+volumes:
+  kafka-data:
